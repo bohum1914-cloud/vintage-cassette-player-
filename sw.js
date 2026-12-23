@@ -1,6 +1,6 @@
 /* 빈티지 카세트 플레이어 — 앱 셸 5개 파일만 캐시하는 가벼운 서비스워커.
    blob:·외부 요청·비-GET 요청은 건드리지 않는다. */
-const CACHE = 'cassette-shell-v2';
+const CACHE = 'cassette-shell-v3';
 const SHELL = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', function (event) {
