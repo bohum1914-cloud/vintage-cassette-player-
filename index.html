@@ -1268,6 +1268,28 @@ button{ -webkit-tap-highlight-color: transparent; }
 .lyr-sync .lyr-text{ grid-column: 2; grid-row: 1; justify-self: center; }
 .lyr-sync.past{ color: #8E7C62; }
 .lyr-sync.past .lyr-time{ color: rgba(255,180,80,.5); }
+/* ---- 영문+한글 동시 표시: 영문 줄 바로 아래에 번역 줄(.lyr-sub) ---- */
+.lyr-sync .lyr-sub{
+  grid-column: 2;
+  grid-row: 2;
+  justify-self: center;
+  display: block;
+  max-width: 100%;
+  min-width: 0;
+  margin-top: 2px;
+  font-size: .72em;
+  font-weight: 600;
+  line-height: 1.34;
+  letter-spacing: -.005em;
+  color: #CDB994;
+  text-shadow: none;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: keep-all;
+  text-align: center;
+  transition: color .18s ease, text-shadow .18s ease;
+}
+.lyr-sync.past .lyr-sub{ color: #8E7C62; }
 .lyr-line.on{
   color: #A08455;
   text-shadow: none;
@@ -1275,6 +1297,10 @@ button{ -webkit-tap-highlight-color: transparent; }
 .lyr-line.on .lyr-time{
   color: #FFB347;
   text-shadow: 0 0 8px rgba(255,160,50,.5);
+}
+.lyr-line.on .lyr-sub{
+  color: #FFDFA0;
+  text-shadow: 0 0 10px rgba(255,175,70,.42), 0 0 22px rgba(255,130,25,.2);
 }
 /* ---- 늘어지는 어절(E-Enhanced LRC): 점선 밑줄 + 채워지는 금색 진행 선 ---- */
 .lyr-txt-base .lw.w-stretch{
@@ -3638,6 +3664,8 @@ html.modal-open, body.modal-open{ overflow: hidden; }
       } else {
         out.push('[' + formatLrcStamp(ln.t) + ']' + ln.text);
       }
+      /* 영문 줄에 붙은 한글 번역은 같은 타임스탬프 줄로 다시 적는다 */
+      if (ln.subText) out.push('[' + formatLrcStamp(ln.t) + ']' + ln.subText);
     }
     return out.join('\n');
   }
@@ -3769,7 +3797,59 @@ html.modal-open, body.modal-open{ overflow: hidden; }
       lines.push(item);
     }
     prepareEnhancedLines(lines);
+    pairBilingualLines(lines);
     return { synced: true, lines: lines, origin: 'LRC' };
+  }
+
+  /* ---- 영문 가사 + 한글 번역 자동 짝짓기 ----
+     영문(라틴 문자) 줄 바로 뒤에 한글 번역 줄이 오면 두 줄을 한 행으로 묶는다.
+      ① 같은 타임스탬프(±0.15초)에 한글 줄이 있는 경우
+      ② 영문 줄 끝 태그(<mm:ss.xx>) 직후(+0.35초 이내)에 한글 줄이 따라오는 경우
+         (단어 타임 태그가 없는 순수 한글 줄이고 라틴 문자가 없어야 한다)
+     한글 줄은 English 줄 객체의 subText로 붙이고 줄 목록에서 뺀다.
+     한글만 있는 곡(모든 줄이 Enhanced 한글)은 아무 줄도 바뀌지 않는다. */
+  function countLatinHangul(s){
+    var lat = 0, han = 0;
+    s = String(s || '');
+    for (var i = 0; i < s.length; i++) {
+      var c = s.charCodeAt(i);
+      if ((c >= 65 && c <= 90) || (c >= 97 && c <= 122)) lat++;
+      else if (c >= 0xAC00 && c <= 0xD7A3) han++;
+    }
+    return { lat: lat, han: han };
+  }
+  function isLatinLyricLine(ln){
+    if (!ln || !ln.text) return false;
+    var n = countLatinHangul(ln.text);
+    return n.lat > 0 && n.lat > n.han;
+  }
+  function isKoreanTranslationLine(ln, strictNoLatin){
+    if (!ln || !ln.text) return false;
+    /* 단어 타임 태그(<mm:ss.xx>)로 만든 노래방 가사 줄은 번역 줄이 아니다 */
+    if (ln.enhanced || (ln.words && ln.words.length)) return false;
+    var n = countLatinHangul(ln.text);
+    if (n.han <= 0) return false;
+    return strictNoLatin ? (n.lat === 0) : (n.lat < n.han);
+  }
+  function pairBilingualLines(lines){
+    if (!lines || lines.length < 2) return lines;
+    var out = [];
+    for (var i = 0; i < lines.length; i++) {
+      var cur = lines[i];
+      var next = lines[i + 1];
+      if (next && cur.subText == null && isLatinLyricLine(cur) && isKoreanTranslationLine(next, false)) {
+        var sameTime = Math.abs(next.t - cur.t) <= 0.15;
+        var atEnd = cur.endT != null && next.t >= cur.endT - 0.1 && next.t <= cur.endT + 0.35 && isKoreanTranslationLine(next, true);
+        if (sameTime || atEnd) {
+          cur.subText = next.text;
+          i++; /* 한글 줄은 영문 줄에 흡수해 활성 줄 목록에서 뺀다 */
+        }
+      }
+      out.push(cur);
+    }
+    lines.length = 0;
+    for (var j = 0; j < out.length; j++) lines.push(out[j]);
+    return lines;
   }
 
   function parseCueText(text){
@@ -4106,7 +4186,7 @@ html.modal-open, body.modal-open{ overflow: hidden; }
           row.type = 'button';
           row.className = 'lyr-line lyr-sync';
           row.setAttribute('data-i', String(i));
-          row.setAttribute('aria-label', formatTime(ln.t) + ' ' + ln.text + '. 이 줄 위치로 이동');
+          row.setAttribute('aria-label', formatTime(ln.t) + ' ' + ln.text + (ln.subText ? ' / ' + ln.subText : '') + '. 이 줄 위치로 이동');
           var tm = document.createElement('span');
           tm.className = 'lyr-time';
           tm.setAttribute('aria-hidden', 'true');
@@ -4126,6 +4206,13 @@ html.modal-open, body.modal-open{ overflow: hidden; }
           if (ln.words && ln.words.length) row.className += ' lyr-enhanced';
           row.appendChild(tm);
           row.appendChild(tx);
+          if (ln.subText) {
+            var sub = document.createElement('span');
+            sub.className = 'lyr-sub';
+            sub.textContent = ln.subText;
+            row.appendChild(sub);
+            row.className += ' lyr-has-sub';
+          }
           (function(idx){
             row.addEventListener('click', function(){ seekToLyricLine(idx); });
           })(i);
