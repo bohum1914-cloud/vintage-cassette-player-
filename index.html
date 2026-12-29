@@ -1709,6 +1709,15 @@ html.modal-open, body.modal-open{ overflow: hidden; }
 .top-toggle{ display: none; }
 .vol-row{ display: none; }
 .graph-top{ display: none; }
+/* VU 미터 상단 바 가운데: 가수 · 곡 제목 (한 줄, 좁으면 … 말줄임) */
+.graph-title{
+  flex: 1 1 0; min-width: 0;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: center;
+  font-family: var(--f-ui); font-weight: 700; font-size: 11.5px; line-height: 1.2; letter-spacing: .01em;
+  color: #FFD89B;
+  text-shadow: 0 1px 0 rgba(0,0,0,.75), 0 0 10px rgba(255,170,60,.28);
+}
+
 
 /* ---- Cassette deck panel ---- */
 .cassette-panel{
@@ -1931,9 +1940,20 @@ html.modal-open, body.modal-open{ overflow: hidden; }
     overflow: hidden;
   }
   .stage.lyrics-live.top-graph .graph-top{
-    display: flex; align-items: center; gap: 8px; height: 22px; padding: 0 2px; min-width: 0;
+    display: flex; align-items: center; gap: 6px; height: 22px; padding: 0 2px; min-width: 0;
   }
-  .stage.lyrics-live.top-graph .graph-top .top-toggle{ display: inline-flex; margin-left: auto; }
+  /* 곡 제목 자리를 넓히려고 VU 미터 상단에서는 모델명(VA-7800)만 남긴다 */
+  .stage.lyrics-live.top-graph .graph-top .deck-brand{
+    flex: none; font-size: 10px; letter-spacing: .1em;
+  }
+  .stage.lyrics-live.top-graph .graph-top .deck-word{ display: none; }
+  .stage.lyrics-live.top-graph .graph-top .deck-brand b{
+    font-size: 10px; letter-spacing: .1em; margin-left: 0;
+  }
+  .stage.lyrics-live.top-graph .graph-top .graph-title{ font-size: 12px; }
+  .stage.lyrics-live.top-graph .graph-top .top-toggle{
+    display: inline-flex; flex: none; min-height: 24px; padding: 0 8px; font-size: 10.5px;
+  }
   .stage.lyrics-live.top-graph .meters{
     flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 8px;
     justify-items: center; align-items: center;
@@ -2060,7 +2080,8 @@ html.modal-open, body.modal-open{ overflow: hidden; }
 
     <div class="graph-group" id="graphGroup">
       <div class="graph-top">
-        <span class="deck-brand">AURELIA <b>VA-7800</b></span>
+        <span class="deck-brand"><span class="deck-word">AURELIA</span><b>VA-7800</b></span>
+        <span class="graph-title" id="graphTitle"></span>
         <button type="button" class="top-toggle graph-toggle" id="graphToCassette" aria-label="위쪽을 카세트 테이프로 바꾸기">카세트</button>
       </div>
 
@@ -2684,6 +2705,7 @@ html.modal-open, body.modal-open{ overflow: hidden; }
   var plCount = $('#plCount');
   var nowTitle = $('#nowTitle');
   var nowArtist = $('#nowArtist');
+  var graphTitle = $('#graphTitle');
   var curTimeEl = $('#curTime');
   var totTimeEl = $('#totTime');
   var vfdTr = $('#vfdTr');
@@ -3380,8 +3402,22 @@ html.modal-open, body.modal-open{ overflow: hidden; }
   }
 
   /* ============================== now playing / transport UI ============================== */
+  /* VU 미터 상단 바에 보여 줄 한 줄: "가수 · 제목" (가수를 모르면 제목만) */
+  function graphTitleText(t){
+    if (!t) return '';
+    var artist = String(t.artist || '').replace(/\s+/g, ' ').trim();
+    var title = String(t.title || '').replace(/\s+/g, ' ').trim();
+    if (artist === '아티스트 미상') artist = '';
+    if (artist && title) return artist + ' · ' + title;
+    return title || artist;
+  }
   function updateNowPlaying(){
     var t = currentTrack();
+    if (graphTitle) {
+      var gt = graphTitleText(t);
+      graphTitle.textContent = gt;
+      if (gt) graphTitle.setAttribute('title', gt); else graphTitle.removeAttribute('title');
+    }
     if (t) {
       nowTitle.textContent = t.title;
       nowArtist.textContent = t.artist;
